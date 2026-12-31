@@ -1,0 +1,28 @@
+TRUTHGUARD AI - MODEL V2
+
+MODEL COMPARISON
+                  Model  Accuracy  Precision   Recall  F1 Score
+             Linear SVM  0.996523   0.996181 0.997372  0.996776
+    Logistic Regression  0.993818   0.991447 0.997133  0.994282
+Multinomial Naive Bayes  0.952222   0.956876 0.954361  0.955617
+
+BEST MODEL: Linear SVM
+
+Test Accuracy: 99.69%
+Test Precision: 0.9969
+Test Recall: 0.9974
+Test F1 Score: 0.9971
+
+CLASSIFICATION REPORT
+              precision    recall  f1-score   support
+
+   Fake News       1.00      1.00      1.00      3580
+   Real News       1.00      1.00      1.00      4186
+
+    accuracy                           1.00      7766
+   macro avg       1.00      1.00      1.00      7766
+weighted avg       1.00      1.00      1.00      7766
+
+CONFUSION MATRIX
+[[3567   13]
+ [  11 4175]]

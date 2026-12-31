@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TruthGuard AI | Intelligent Fake News Detection</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="{% if show_auth %}auth-open{% endif %}">
+
+<!-- ================= NAVBAR ================= -->
+<header class="navbar">
+    <a href="#home" class="logo">🛡️ TruthGuard <span>AI</span></a>
+
+    <nav class="nav-links">
+        <a href="#home">Home</a>
+        {% if logged_in %}
+            <a href="#analyzer">Analyzer</a>
+        {% else %}
+            <a href="/?mode=login#auth-overlay">Analyzer</a>
+        {% endif %}
+        <a href="#statistics">Statistics</a>
+        <a href="#how-it-works">How It Works</a>
+    </nav>
+
+    <div class="nav-auth">
+        {% if logged_in %}
+            <span class="welcome-user">Hi, {{ username }}</span>
+            <a href="{{ url_for('logout') }}" class="nav-button">Logout</a>
+        {% else %}
+            <a href="/?mode=login#auth-overlay" class="nav-button">Login / Signup</a>
+        {% endif %}
+    </div>
+</header>
+
+<!-- ================= HERO ================= -->
+<section class="hero" id="home">
+    <div class="hero-badge">✦ AI POWERED NEWS ANALYSIS</div>
+
+    <h1>
+        Discover the Truth.<br>
+        <span>Stop the Fake.</span>
+    </h1>
+
+    <p>
+        Analyze news articles using Artificial Intelligence,
+        Natural Language Processing and Machine Learning.
+    </p>
+
+    {% if logged_in %}
+        <a href="#analyzer" class="main-button">Start Analyzing →</a>
+    {% else %}
+        <a href="/?mode=login#auth-overlay" class="main-button">Login to Start →</a>
+    {% endif %}
+
+    <div class="hero-note">
+        <span>●</span>
+        Powered by Calibrated Linear SVM and Word + Character TF-IDF
+    </div>
+</section>
+
+<!-- ================= STATISTICS ================= -->
+<section class="statistics" id="statistics">
+    <div class="statistics-heading">
+        <span>PROJECT PERFORMANCE</span>
+        <h2>Our Model at a Glance</h2>
+        <p>Performance measured on the held-out test dataset.</p>
+    </div>
+
+    <div class="stats-grid">
+        <div class="stat-card orange">
+            <div class="stat-icon">📚</div>
+            <h3 class="counter" data-target="38826">0</h3>
+            <p>Processed Articles</p>
+        </div>
+
+        <div class="stat-card pink">
+            <div class="stat-icon">🎯</div>
+            <h3 class="counter" data-target="99.69" data-decimal="true">0</h3>
+            <p>Test Accuracy (%)</p>
+        </div>
+
+        <div class="stat-card blue">
+            <div class="stat-icon">🧠</div>
+            <h3>Word + Character</h3>
+            <p>TF-IDF Features</p>
+        </div>
+
+        <div class="stat-card green">
+            <div class="stat-icon">🤖</div>
+            <h3>SVM</h3>
+            <p>Calibrated Linear SVM</p>
+        </div>
+    </div>
+
+    <p class="stats-note">
+        Accuracy is based on a random split of the original dataset.
+        It does not represent independent fact verification or
+        guaranteed real-world performance.
+    </p>
+</section>
+
+<!-- ================= ANALYZER ================= -->
+{% if logged_in %}
+<section class="analyzer" id="analyzer">
+    <div class="section-heading">
+        <span class="section-tag">AI NEWS DETECTOR</span>
+        <h2>News Analyzer</h2>
+        <p>
+            Paste your news article below and let our machine learning
+            model analyze its text patterns.
+        </p>
+    </div>
+
+    <form action="{{ url_for('predict') }}" method="POST">
+        <label for="news_text">Your News Article</label>
+
+        <textarea
+            id="news_text"
+            name="news_text"
+            placeholder="Paste your news headline or full article here..."
+            required>{{ news_text or '' }}</textarea>
+
+        <div class="input-hint">
+            Enter a headline or a complete news article.
+        </div>
+
+        <button type="submit" class="analyze-button">
+            ✨ Analyze News with AI
+        </button>
+    </form>
+
+    {% if error %}
+        <div class="error-box">{{ error }}</div>
+    {% endif %}
+
+    <!-- PREDICTION DASHBOARD -->
+    {% if result_type %}
+    <div class="prediction-dashboard" id="prediction-dashboard">
+
+        {% if result_type == "uncertain" %}
+            <div class="result-uncertain">
+                <h2>⚠️ Needs Verification</h2>
+                <p>
+                    The AI model cannot make a sufficiently decisive
+                    classification.
+                </p>
+                <p>
+                    Please verify this news using reliable and
+                    independent sources.
+                </p>
+                <div class="confidence">
+                    Model confidence: {{ confidence }}%
+                </div>
+            </div>
+
+        {% elif result_type == "real" %}
+            <div class="result-real">
+                <h2>✓ Real News Pattern</h2>
+                <p>
+                    The text matches patterns associated with real
+                    news in the training dataset.
+                </p>
+                <div class="confidence">
+                    Model confidence: {{ confidence }}%
+                </div>
+            </div>
+
+        {% elif result_type == "fake" %}
+            <div class="result-fake">
+                <h2>✕ Fake News Pattern</h2>
+                <p>
+                    The text matches patterns associated with fake
+                    news in the training dataset.
+                </p>
+                <div class="confidence">
+                    Model confidence: {{ confidence }}%
+                </div>
+            </div>
+        {% endif %}
+
+        <p class="prediction-disclaimer">
+            Note: This is an AI text-pattern prediction, not
+            independent verification of the news.
+        </p>
+
+        <div class="model-information">
+    <div class="model-info-card">
+        <span>MODEL USED</span>
+        <strong>{{ model_name or "Calibrated Linear SVM" }}</strong>
+    </div>
+
+    <div class="model-info-card">
+        <span>FEATURE EXTRACTION</span>
+        <strong>{{ feature_name or "Word + Character TF-IDF" }}</strong>
+    </div>
+
+    <div class="model-info-card">
+        <span>PREDICTION CATEGORY</span>
+        <strong>
+            {% if result_type == "uncertain" %}
+                Needs Verification
+            {% elif result_type == "real" %}
+                Real News Pattern
+            {% elif result_type == "fake" %}
+                Fake News Pattern
+            {% endif %}
+        </strong>
+    </div>
+</div>
+   
+</section>
+
+
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+
+<!-- ================= HOW IT WORKS ================= -->
+<section class="features" id="how-it-works">
+    <div class="statistics-heading">
+        <span>OUR PROCESS</span>
+        <h2>How TruthGuard Works</h2>
+        <p>Three simple steps to analyze news content.</p>
+    </div>
+
+    <div class="feature-grid">
+        <div class="feature-card yellow">
+            <div class="feature-number">01</div>
+            <h3>Input News</h3>
+            <p>
+                Enter the headline or news article you want the
+                system to analyze.
+            </p>
+        </div>
+
+        <div class="feature-card pink">
+            <div class="feature-number">02</div>
+            <h3>AI Analysis</h3>
+            <p>
+                Text preprocessing and Word + Character TF-IDF
+                convert the article into numerical features.
+            </p>
+        </div>
+
+        <div class="feature-card blue">
+            <div class="feature-number">03</div>
+            <h3>Prediction</h3>
+            <p>
+                The model evaluates text patterns and provides a
+                Fake, Real or Needs Verification result.
+            </p>
+        </div>
+    </div>
+</section>
+
+<!-- ================= CREATIVE FOOTER ================= -->
+<footer class="creative-footer">
+    <div class="footer-wave"></div>
+
+    <div class="footer-content">
+        <div class="footer-main">
+            <div class="footer-message">
+                <h2>
+                    Let's Make<br>
+                    News More<br>
+                    <span>Trustworthy.</span>
+                </h2>
+
+                <p>
+                    Using Artificial Intelligence to make
+                    news analysis smarter.
+                </p>
+
+                {% if logged_in %}
+                    <a href="#analyzer" class="footer-button">
+                        TRY OUR AI ANALYZER →
+                    </a>
+                {% else %}
+                    <a href="/?mode=login#auth-overlay" class="footer-button">
+                        LOGIN TO GET STARTED →
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="footer-bottom">
+            <div class="footer-brand">
+                <h3>🛡️ TruthGuard AI</h3>
+                <p>Intelligent News Analysis</p>
+                <p class="footer-copyright">© 2027 TruthGuard AI</p>
+            </div>
+
+            <div class="footer-column">
+                <h4>EXPLORE</h4>
+                <a href="#home">Home</a>
+                {% if logged_in %}
+                    <a href="#analyzer">News Analyzer</a>
+                {% else %}
+                    <a href="/?mode=login#auth-overlay">News Analyzer</a>
+                {% endif %}
+                <a href="#statistics">Statistics</a>
+                <a href="#how-it-works">How It Works</a>
+            </div>
+
+            <div class="footer-column">
+                <h4>PROJECT</h4>
+                <a href="#statistics">Model Performance</a>
+                {% if logged_in %}
+                    <a href="#analyzer">AI Prediction</a>
+                {% else %}
+                    <a href="/?mode=login#auth-overlay">AI Prediction</a>
+                {% endif %}
+                <a href="#how-it-works">Technology</a>
+            </div>
+
+            <div class="footer-social">
+                <h4>CONNECT</h4>
+                <a href="https://github.com/"
+                   target="_blank"
+                   rel="noopener noreferrer">GitHub ↗</a>
+                <a href="https://www.linkedin.com/"
+                   target="_blank"
+                   rel="noopener noreferrer">LinkedIn ↗</a>
+                <a href="mailto:your-email@example.com">Email ↗</a>
+            </div>
+        </div>
+    </div>
+</footer>
+
+<!-- ================= AUTHENTICATION POPUP ================= -->
+{% if show_auth %}
+<div class="auth-overlay" id="auth-overlay">
+    <div class="auth-card">
+
+        <a href="/?auth=closed#home"
+           class="auth-close"
+           aria-label="Close authentication form">&times;</a>
+
+        <!-- LEFT PANEL -->
+        <div class="auth-left">
+            {% if auth_mode == 'signup' %}
+                <h2>CREATE ACCOUNT</h2>
+                <p class="auth-subtitle">Join TruthGuard AI today.</p>
+
+                <form action="{{ url_for('signup') }}" method="POST">
+                    <input
+                        type="text"
+                        name="username"
+                        placeholder="Username"
+                        autocomplete="username"
+                        maxlength="50"
+                        required>
+
+                    <input
+                        type="email"
+                        name="email"
+                        placeholder="Email Address"
+                        autocomplete="email"
+                        maxlength="120"
+                        required>
+
+                    <input
+                        type="password"
+                        name="password"
+                        placeholder="Create Password (8+ characters)"
+                        autocomplete="new-password"
+                        minlength="8"
+                        required>
+
+                    <button type="submit" class="auth-submit">
+                        CREATE ACCOUNT
+                    </button>
+                </form>
+
+                <p class="auth-switch">
+                    Already have an account?
+                    <a href="/?mode=login#auth-overlay">Login →</a>
+                </p>
+
+            {% else %}
+                <h2>LOGIN</h2>
+                <p class="auth-subtitle">
+                    Welcome back to TruthGuard AI.
+                </p>
+
+                <form action="{{ url_for('login') }}" method="POST">
+                    <input
+                        type="text"
+                        name="identifier"
+                        placeholder="Username or Email"
+                        autocomplete="username"
+                        required>
+
+                    <input
+                        type="password"
+                        name="password"
+                        placeholder="Password"
+                        autocomplete="current-password"
+                        required>
+
+                    <div class="forgot-password">
+                        <a href="{{ url_for('forgot_password') }}">
+                            Forgot Password?
+                        </a>
+                    </div>
+
+                    <button type="submit" class="auth-submit">
+                        LOG IN
+                    </button>
+                </form>
+
+                <p class="auth-switch">
+                    Don't have an account?
+                    <a href="/?mode=signup#auth-overlay">Sign Up →</a>
+                </p>
+            {% endif %}
+
+            {% if auth_error %}
+                <div class="auth-error">{{ auth_error }}</div>
+            {% endif %}
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% for category, message in messages %}
+                    <div class="auth-error">{{ message }}</div>
+                {% endfor %}
+            {% endwith %}
+        </div>
+
+        <!-- RIGHT PANEL -->
+        <div class="auth-right">
+            <div class="auth-illustration">☁️ 🔒</div>
+
+            <h2>
+                Welcome<br>
+                to TruthGuard AI!
+            </h2>
+
+            <p>
+                Smarter news analysis starts here.
+                Sign in to access your AI-powered
+                Fake News Detection system.
+            </p>
+
+            <div class="auth-security">
+                🛡️ Your password is securely hashed.
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- ================= PAGE SCRIPTS ================= -->
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const dashboard = document.getElementById("prediction-dashboard");
+
+    if (dashboard) {
+        setTimeout(function () {
+            dashboard.scrollIntoView({
+                behavior: "smooth",
+                block: "start"
+            });
+        }, 200);
+    }
+
+    const counters = document.querySelectorAll(".counter");
+
+    if ("IntersectionObserver" in window) {
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (!entry.isIntersecting) return;
+
+                const counter = entry.target;
+                const target = Number(counter.dataset.target);
+                const decimal = counter.dataset.decimal === "true";
+                const duration = 1600;
+                const start = performance.now();
+
+                function update(now) {
+                    const progress = Math.min(
+                        (now - start) / duration,
+                        1
+                    );
+
+                    const eased = 1 - Math.pow(1 - progress, 3);
+                    const value = target * eased;
+
+                    counter.textContent = decimal
+                        ? value.toFixed(2)
+                        : Math.floor(value).toLocaleString("en-IN");
+
+                    if (progress < 1) {
+                        requestAnimationFrame(update);
+                    }
+                }
+
+                requestAnimationFrame(update);
+                observer.unobserve(counter);
+            });
+        }, { threshold: 0.5 });
+
+        counters.forEach(counter => observer.observe(counter));
+    }
+});
+</script>
+
+</body>
+</html>

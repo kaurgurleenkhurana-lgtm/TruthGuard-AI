@@ -1,0 +1,14 @@
+Accuracy: 99.32%
+
+              precision    recall  f1-score   support
+
+   Fake News       0.99      0.99      0.99      3580
+   Real News       0.99      1.00      0.99      4186
+
+    accuracy                           0.99      7766
+   macro avg       0.99      0.99      0.99      7766
+weighted avg       0.99      0.99      0.99      7766
+
+Confusion Matrix:
+[[3545   35]
+ [  18 4168]]
