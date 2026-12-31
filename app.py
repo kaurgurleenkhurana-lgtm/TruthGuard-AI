@@ -4,6 +4,8 @@ import re
 import time
 import secrets
 import sqlite3
+import psycopg
+from psycopg.rows import dict_row
 import requests
 import joblib
 import logging
@@ -55,26 +57,6 @@ logging.basicConfig(
 )
 app.logger.setLevel(logging.INFO)
 
-
-# Terminal diagnostics for every request. Never print submitted news text.
-@app.before_request
-def log_incoming_request():
-    print(
-        f"[TRUTHGUARD REQUEST] {request.method} {request.path} "
-        f"| logged_in={('user_id' in session)}",
-        flush=True
-    )
-
-
-@app.after_request
-def log_outgoing_response(response):
-    print(
-        f"[TRUTHGUARD RESPONSE] {request.method} {request.path} "
-        f"| status={response.status_code}",
-        flush=True
-    )
-    return response
-
 app.secret_key = os.environ.get("SECRET_KEY")
 
 if not app.secret_key:
@@ -98,7 +80,10 @@ app.config["PERMANENT_SESSION_LIFETIME"] = 1800
 # DATABASE AND EMAIL CONFIGURATION
 # =====================================
 
-DATABASE = os.path.join(BASE_DIR, "users.db")
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+# Render/Neon may provide either postgres:// or postgresql://.
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
 BREVO_API_KEY = os.environ.get("BREVO_API_KEY")
 BREVO_SENDER_EMAIL = os.environ.get("BREVO_SENDER_EMAIL")
@@ -129,13 +114,6 @@ if not os.path.exists(MODEL_PATH):
     )
 
 model = joblib.load(MODEL_PATH)
-
-print(
-    f"[TRUTHGUARD STARTUP] app_file={os.path.abspath(__file__)} "
-    f"| model_file={MODEL_PATH} "
-    f"| classes={getattr(model, 'classes_', 'unknown')}",
-    flush=True
-)
 
 app.logger.warning(
     "TRUTHGUARD STARTUP: Model loaded from %s | classes=%s",
@@ -189,42 +167,105 @@ def clean_text(text):
 # =====================================
 
 def get_db_connection():
+    """Use Neon PostgreSQL when DATABASE_URL is configured; SQLite locally otherwise."""
+    if DATABASE_URL:
+        return PostgresConnection(
+            psycopg.connect(DATABASE_URL, row_factory=dict_row)
+        )
 
-    connection = sqlite3.connect(DATABASE)
-
+    connection = sqlite3.connect(os.path.join(BASE_DIR, "users.db"))
     connection.row_factory = sqlite3.Row
+    return SQLiteConnection(connection)
 
-    return connection
+
+class SQLiteConnection:
+    """Small compatibility wrapper so the same routes work locally."""
+    def __init__(self, connection):
+        self.connection = connection
+
+    def execute(self, query, params=()):
+        return self.connection.execute(query, params)
+
+    def commit(self):
+        self.connection.commit()
+
+    def close(self):
+        self.connection.close()
+
+
+class PostgresConnection:
+    """Adapt the existing route SQL to psycopg and dictionary-style rows."""
+    def __init__(self, connection):
+        self.connection = connection
+
+    def execute(self, query, params=()):
+        query = query.replace("?", "%s")
+        # Translate SQLite's replace syntax to PostgreSQL's upsert syntax.
+        query = query.replace(
+            "INSERT OR REPLACE INTO password_resets",
+            "INSERT INTO password_resets"
+        )
+        if "INSERT INTO password_resets" in query and "ON CONFLICT" not in query:
+            query = query.rstrip().rstrip(";") + " ON CONFLICT (email) DO UPDATE SET " \
+                "otp_hash = EXCLUDED.otp_hash, expires_at = EXCLUDED.expires_at, " \
+                "attempts = EXCLUDED.attempts, last_sent_at = EXCLUDED.last_sent_at"
+        return self.connection.execute(query, params)
+
+    def commit(self):
+        self.connection.commit()
+
+    def close(self):
+        self.connection.close()
 
 
 def init_db():
-
     connection = get_db_connection()
 
-    connection.execute("""
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL UNIQUE,
-            email TEXT NOT NULL UNIQUE,
-            password TEXT NOT NULL
-        )
-    """)
-
-    connection.execute("""
-        CREATE TABLE IF NOT EXISTS password_resets (
-            email TEXT PRIMARY KEY,
-            otp_hash TEXT NOT NULL,
-            expires_at REAL NOT NULL,
-            attempts INTEGER NOT NULL DEFAULT 0,
-            last_sent_at REAL NOT NULL
-        )
-    """)
+    if DATABASE_URL:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id BIGSERIAL PRIMARY KEY,
+                username TEXT NOT NULL UNIQUE,
+                email TEXT NOT NULL UNIQUE,
+                password TEXT NOT NULL
+            )
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS password_resets (
+                email TEXT PRIMARY KEY,
+                otp_hash TEXT NOT NULL,
+                expires_at DOUBLE PRECISION NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                last_sent_at DOUBLE PRECISION NOT NULL
+            )
+        """)
+    else:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                email TEXT NOT NULL UNIQUE,
+                password TEXT NOT NULL
+            )
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS password_resets (
+                email TEXT PRIMARY KEY,
+                otp_hash TEXT NOT NULL,
+                expires_at REAL NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                last_sent_at REAL NOT NULL
+            )
+        """)
 
     connection.commit()
     connection.close()
 
-
 init_db()
+app.logger.info(
+    "TruthGuard database initialized: %s",
+    "Neon PostgreSQL" if DATABASE_URL else "local SQLite"
+)
 
 
 # =====================================
@@ -234,15 +275,10 @@ init_db()
 def send_otp_email(receiver_email, otp):
 
     if not BREVO_API_KEY or not BREVO_SENDER_EMAIL:
-
-        app.logger.error(
-            "Brevo environment variables are missing."
-        )
-
+        app.logger.error("Brevo environment variables are missing.")
         return False
 
     url = "https://api.brevo.com/v3/smtp/email"
-
     headers = {
         "accept": "application/json",
         "api-key": BREVO_API_KEY,
@@ -250,65 +286,26 @@ def send_otp_email(receiver_email, otp):
     }
 
     payload = {
-
         "sender": {
             "name": BREVO_SENDER_NAME,
             "email": BREVO_SENDER_EMAIL
         },
-
-        "to": [
-            {"email": receiver_email}
-        ],
-
+        "to": [{"email": receiver_email}],
         "subject": "TruthGuard AI - Password Reset OTP",
-
         "htmlContent": f"""
-            <div style="
-                font-family:Arial,sans-serif;
-                max-width:550px;
-                margin:auto;
-                padding:25px;
-                background:#f8fafc;
-                border-radius:12px;
-            ">
-
-                <h2 style="color:#172554;">
-                    TruthGuard AI
-                </h2>
-
+            <div style="font-family:Arial,sans-serif;max-width:550px;
+                        margin:auto;padding:25px;background:#f8fafc;
+                        border-radius:12px;">
+                <h2 style="color:#172554;">TruthGuard AI</h2>
                 <p>Hello,</p>
-
-                <p>
-                    You requested to reset your
-                    TruthGuard AI account password.
-                </p>
-
+                <p>You requested to reset your TruthGuard AI account password.</p>
                 <p>Your verification OTP is:</p>
-
-                <h1 style="
-                    letter-spacing:8px;
-                    color:#f97316;
-                ">
-                    {otp}
-                </h1>
-
-                <p>
-                    This OTP is valid for 5 minutes.
-                </p>
-
-                <p>
-                    If you did not request a password reset,
-                    please ignore this email.
-                </p>
-
-                <p>
-                    Regards,<br>
-                    TruthGuard AI Team
-                </p>
-
+                <h1 style="letter-spacing:8px;color:#f97316;">{otp}</h1>
+                <p>This OTP is valid for 5 minutes.</p>
+                <p>If you did not request a password reset, please ignore this email.</p>
+                <p>Regards,<br>TruthGuard AI Team</p>
             </div>
         """,
-
         "textContent": (
             f"Your TruthGuard AI password reset OTP is {otp}. "
             "It is valid for 5 minutes. "
@@ -316,33 +313,55 @@ def send_otp_email(receiver_email, otp):
         )
     }
 
-    try:
+    # Retry only transient network/server failures. A 2xx response means
+    # Brevo accepted the request; it does not guarantee inbox delivery.
+    retryable_statuses = {429, 500, 502, 503, 504}
+    max_attempts = 3
 
-        response = requests.post(
-            url,
-            headers=headers,
-            json=payload,
-            timeout=15
-        )
+    for attempt in range(1, max_attempts + 1):
+        try:
+            response = requests.post(
+                url,
+                headers=headers,
+                json=payload,
+                timeout=(10, 20)
+            )
 
-        if response.status_code in (200, 201, 202):
-            return True
+            if response.status_code in (200, 201, 202):
+                app.logger.info(
+                    "Brevo accepted OTP email request (HTTP %s).",
+                    response.status_code
+                )
+                return True
 
-        app.logger.error(
-            "Brevo email error: %s %s",
-            response.status_code,
-            response.text[:500]
-        )
+            if response.status_code not in retryable_statuses:
+                app.logger.error(
+                    "Brevo rejected OTP email request: HTTP %s; response: %s",
+                    response.status_code,
+                    response.text[:500]
+                )
+                return False
 
-        return False
+            app.logger.warning(
+                "Temporary Brevo error HTTP %s on attempt %s/%s.",
+                response.status_code,
+                attempt,
+                max_attempts
+            )
 
-    except requests.RequestException:
+        except requests.RequestException as exc:
+            app.logger.warning(
+                "Brevo connection error on attempt %s/%s: %s",
+                attempt,
+                max_attempts,
+                str(exc)[:300]
+            )
 
-        app.logger.exception(
-            "Brevo email request failed."
-        )
+        if attempt < max_attempts:
+            time.sleep(attempt * 2)
 
-        return False
+    app.logger.error("Brevo OTP email request failed after %s attempts.", max_attempts)
+    return False
 
 
 # =====================================
@@ -475,7 +494,7 @@ def signup():
 
         return redirect(url_for("home"))
 
-    except sqlite3.IntegrityError:
+    except (sqlite3.IntegrityError, psycopg.IntegrityError):
 
         return render_template(
             "index.html",
@@ -961,15 +980,9 @@ MIN_PROBABILITY_MARGIN = 0.35
 @login_required
 def predict():
 
-    print("[TRUTHGUARD PREDICT] route entered", flush=True)
-    app.logger.warning("PREDICT ROUTE HIT: updated TruthGuard app.py")
+    app.logger.warning("PREDICT ROUTE HIT: this is the updated TruthGuard app.py")
 
     news_text = request.form.get("news_text", "").strip()
-    print(
-        f"[TRUTHGUARD PREDICT] input_received={bool(news_text)} "
-        f"| input_characters={len(news_text)}",
-        flush=True
-    )
 
     if not news_text:
         return render_template(
@@ -1030,15 +1043,6 @@ def predict():
             raise ValueError(f"Unexpected model class: {predicted_class}")
 
         # Log all useful diagnostics to the terminal. Do not log the article text.
-        print(
-            f"[TRUTHGUARD RESULT] class={predicted_class} "
-            f"| confidence={confidence:.6f} "
-            f"| margin={probability_margin:.6f} "
-            f"| threshold={MIN_CONFIDENCE:.2f} "
-            f"| result={prediction}",
-            flush=True
-        )
-
         app.logger.warning(
             "PREDICTION DEBUG | model=%s | class=%s | confidence=%.6f "
             "| margin=%.6f | min_confidence=%.2f | result=%s",
@@ -1084,12 +1088,6 @@ def predict():
 if __name__ == "__main__":
 
     debug_mode = os.environ.get("FLASK_DEBUG", "False").lower() == "true"
-
-    print(
-        f"[TRUTHGUARD RUN] Starting Flask | app_file={os.path.abspath(__file__)} "
-        f"| model_file={MODEL_PATH} | debug={debug_mode}",
-        flush=True
-    )
 
     app.logger.warning(
         "STARTING TRUTHGUARD AI | app_file=%s | model_file=%s | debug=%s",
