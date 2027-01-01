@@ -1427,3 +1427,25 @@ body.auth-open > footer {
 #prediction-dashboard {
     scroll-margin-top: 110px;
 }
+
+/* =========================================
+   TRUTHGUARD AI - PREDICTION RESULT FIX
+   Matches the classes used in index.html
+========================================= */
+.prediction-dashboard { width:100%; margin-top:30px; padding:28px; border:1px solid #e9edf3; border-radius:20px; background:#fff; box-shadow:0 14px 38px rgba(23,32,51,.07); animation:appear .5s ease; }
+.prediction-dashboard .result-fake,.prediction-dashboard .result-real,.prediction-dashboard .result-uncertain { padding:28px; border-radius:16px; text-align:center; border:1px solid transparent; }
+.prediction-dashboard .result-fake { background:#fff1f2; border-color:#fecdd3; }
+.prediction-dashboard .result-real { background:#ecfdf5; border-color:#a7f3d0; }
+.prediction-dashboard .result-uncertain { background:#fffbeb; border-color:#fde68a; }
+.prediction-dashboard .result-fake h2 { color:#be123c; }
+.prediction-dashboard .result-real h2 { color:#047857; }
+.prediction-dashboard .result-uncertain h2 { color:#b45309; }
+.prediction-dashboard .result-fake h2,.prediction-dashboard .result-real h2,.prediction-dashboard .result-uncertain h2 { font-size:26px; font-weight:800; margin-bottom:10px; }
+.prediction-dashboard .result-fake p,.prediction-dashboard .result-real p,.prediction-dashboard .result-uncertain p { color:#475569; font-size:14px; line-height:1.7; margin:5px 0; }
+.prediction-dashboard .confidence { display:inline-block; margin-top:16px; padding:10px 17px; border-radius:30px; background:rgba(255,255,255,.8); color:#172033; font-size:14px; font-weight:800; }
+.prediction-disclaimer { margin:20px 0; padding:14px 17px; border-radius:12px; border:1px solid #fed7aa; background:#fff7ed; color:#9a3412; font-size:12px; line-height:1.7; }
+.model-information { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:18px; }
+.model-info-card { min-width:0; padding:18px; border:1px solid #e9edf3; border-radius:13px; background:#f8fafc; }
+.model-info-card span { display:block; margin-bottom:8px; color:#8490a3; font-size:10px; font-weight:800; letter-spacing:1px; }
+.model-info-card strong { display:block; color:#172033; font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+@media(max-width:700px) { .prediction-dashboard { padding:18px; } .prediction-dashboard .result-fake,.prediction-dashboard .result-real,.prediction-dashboard .result-uncertain { padding:22px 15px; } .model-information { grid-template-columns:1fr; } }
