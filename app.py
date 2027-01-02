@@ -972,8 +972,8 @@ def reset_password():
 
 # Starting thresholds. Validate these on independent data
 # before treating them as reliable confidence cutoffs.
-MIN_CONFIDENCE = 0.85
-MIN_PROBABILITY_MARGIN = 0.35
+MIN_CONFIDENCE = 0.95
+MIN_PROBABILITY_MARGIN = 0.50
 
 
 @app.route("/predict", methods=["POST"])
@@ -1025,8 +1025,10 @@ def predict():
         )
         confidence_percent = round(confidence * 100, 2)
 
-        # Temporary conservative abstention thresholds.
-        # These need validation against an independent, representative dataset.
+        # Conservative pilot abstention thresholds.
+        # These reduce definitive labels for borderline inputs; they do NOT
+        # establish factual truth or guarantee calibrated real-world accuracy.
+        # Revisit only after evaluation on independently labelled news.
         if (
             confidence < MIN_CONFIDENCE
             or probability_margin < MIN_PROBABILITY_MARGIN
