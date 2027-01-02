@@ -53,15 +53,14 @@ TruthGuard AI uses a **Calibrated Linear Support Vector Machine (SVM)** classifi
 
 ### 📊 Model Evaluation
 
-| Evaluation Metric | Score |
+| Test data (held back from training) | Accuracy |
 |---|---:|
-| Accuracy | **99.69%** |
-| Precision | **99.69%** |
-| Recall | **99.74%** |
-| F1-Score | **99.71%** |
+| Full articles | **98.5%** |
+| Short passages (15–50 words) | **92.7%** |
 
-> These scores are based on a random test split of the available dataset. They do not guarantee equivalent performance on unseen, real-world news sources.
+The earlier model relied on the word "Reuters", which appeared in almost all real articles. Such source markers are now removed before training, and short passages are included in the training data.
 
+> The app answers "Real" or "Fake" only when the model score is at least 95%; otherwise it shows "Needs Verification". The model identifies text patterns and does not verify facts. It may be wrong on Indian, recent or unfamiliar news
 ---
 
 ## 🛠️ Technology Stack
